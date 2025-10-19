@@ -1,0 +1,49 @@
+version: '3.8'
+
+services:
+  mongodb:
+    image: mongo:7.0
+    container_name: mongodb-bridge
+    ports:
+      - "27017:27017"
+    networks:
+      - bridge-network
+    volumes:
+      - mongo-data:/data/db
+
+  product-micro:
+    build:
+      context: ..
+      dockerfile: 1-bridge-network/Dockerfile.product
+    container_name: product-micro-bridge
+    environment:
+      - MONGO_HOST=mongodb
+      - MONGO_PORT=27017
+    depends_on:
+      - mongodb
+    networks:
+      - bridge-network
+    ports:
+      - "5001:5001"
+
+  gateway:
+    build:
+      context: ..
+      dockerfile: 1-bridge-network/Dockerfile.gateway
+    container_name: gateway-bridge
+    environment:
+      - PRODUCT_MICRO_HOST=product-micro
+      - PRODUCT_MICRO_PORT=5001
+    depends_on:
+      - product-micro
+    networks:
+      - bridge-network
+    ports:
+      - "5000:5000"
+
+networks:
+  bridge-network:
+    driver: bridge
+
+volumes:
+  mongo-data:

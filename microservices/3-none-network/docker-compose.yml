@@ -1,0 +1,39 @@
+version: '3.8'
+
+services:
+  # MongoDB - isolated with no network
+  mongodb-isolated:
+    image: mongo:7.0
+    container_name: mongodb-none
+    network_mode: "none"
+    volumes:
+      - mongo-data-none:/data/db
+    # Note: MongoDB will fail to start properly without network
+    # This is for demonstration purposes only
+
+  # Product Micro - isolated with no network
+  product-micro-isolated:
+    build:
+      context: ..
+      dockerfile: 3-none-network/Dockerfile.isolated
+    container_name: product-micro-none
+    network_mode: "none"
+    # Cannot connect to anything - completely isolated
+
+  # Batch processing container (practical use case for none network)
+  batch-processor:
+    image: python:3.11-slim
+    container_name: batch-processor-none
+    network_mode: "none"
+    volumes:
+      - ./data:/app/data
+    command: >
+      sh -c "echo 'Batch processor with no network' &&
+             echo 'Processing local files only...' &&
+             echo 'File 1: data.csv' > /app/data/output.txt &&
+             echo 'File 2: results.log' >> /app/data/output.txt &&
+             echo 'Processing complete!' &&
+             tail -f /dev/null"
+
+volumes:
+  mongo-data-none:

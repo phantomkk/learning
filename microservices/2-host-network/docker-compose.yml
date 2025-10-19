@@ -1,0 +1,37 @@
+version: '3.8'
+
+services:
+  mongodb:
+    image: mongo:7.0
+    container_name: mongodb-host
+    network_mode: "host"
+    command: mongod --port 27018
+    volumes:
+      - mongo-data-host:/data/db
+
+  product-micro:
+    build:
+      context: ..
+      dockerfile: 2-host-network/Dockerfile.product
+    container_name: product-micro-host
+    network_mode: "host"
+    environment:
+      - MONGO_HOST=localhost
+      - MONGO_PORT=27018
+    depends_on:
+      - mongodb
+
+  gateway:
+    build:
+      context: ..
+      dockerfile: 2-host-network/Dockerfile.gateway
+    container_name: gateway-host
+    network_mode: "host"
+    environment:
+      - PRODUCT_MICRO_HOST=localhost
+      - PRODUCT_MICRO_PORT=5001
+    depends_on:
+      - product-micro
+
+volumes:
+  mongo-data-host:

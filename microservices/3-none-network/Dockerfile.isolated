@@ -1,0 +1,13 @@
+FROM python:3.11-slim
+
+WORKDIR /app
+
+COPY ../common/requirements.txt .
+RUN pip install --no-cache-dir -r requirements.txt
+
+COPY ../common/product_micro.py .
+
+# Create a simple script that demonstrates no network access
+RUN echo 'import time\nprint("Product Micro running with NO network access")\nprint("This container is completely isolated")\nwhile True:\n    print("No network - cannot connect to MongoDB or receive requests")\n    time.sleep(10)' > isolated_demo.py
+
+CMD ["python", "isolated_demo.py"]
