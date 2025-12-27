@@ -1,0 +1,212 @@
+@{
+    ViewData["Title"] = "Crawl Images";
+    Layout = "_Layout";
+}
+
+<div class="container-fluid">
+    <div class="row">
+        <div class="col-12">
+            <h2 class="mb-4">
+                <i class="fas fa-images text-primary"></i> Crawl Images from Voz
+            </h2>
+        </div>
+    </div>
+
+    <div class="row">
+        <div class="col-12">
+            <div class="card">
+                <div class="card-header">
+                    <i class="fas fa-link"></i> Enter Thread URL
+                </div>
+                <div class="card-body">
+                    <div class="mb-3">
+                        <label for="threadUrl" class="form-label">Voz Thread URL</label>
+                        <input type="text" 
+                               class="form-control form-control-lg" 
+                               id="threadUrl" 
+                               placeholder="https://voz.vn/t/thread-endpoint/page-1"
+                               value="https://voz.vn/t/no-sex-vitamin-gai-xinh-moi-ngay-cho-%C4%91oi-mat-sang-khoe-%C4%91ep.783806/page-547">
+                        <div class="form-text">
+                            Example: https://voz.vn/t/no-sex-vitamin-gai-xinh-moi-ngay-cho-?oi-mat-sang-khoe-?ep.783806/page-547
+                        </div>
+                    </div>
+                    <button type="button" class="btn btn-primary btn-lg" id="crawlBtn">
+                        <i class="fas fa-search"></i> Crawl Images
+                        <span class="spinner-border spinner-border-sm loading-spinner ms-2" role="status"></span>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div id="resultsSection" style="display: none;">
+        <div class="row mt-4">
+            <div class="col-12">
+                <div class="card">
+                    <div class="card-header d-flex justify-content-between align-items-center">
+                        <div>
+                            <i class="fas fa-images"></i> 
+                            <span id="threadTitle">Results</span>
+                            <span class="badge bg-primary ms-2" id="imageCount">0 images</span>
+                        </div>
+                        <button type="button" class="btn btn-success" id="downloadBtn">
+                            <i class="fas fa-download"></i> Download All Images
+                            <span class="spinner-border spinner-border-sm loading-spinner ms-2" role="status"></span>
+                        </button>
+                    </div>
+                    <div class="card-body">
+                        <div id="threadInfo" class="mb-3 text-muted small"></div>
+                        <div id="imageGrid" class="image-grid"></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div id="errorSection" class="alert alert-danger mt-4" style="display: none;" role="alert">
+        <i class="fas fa-exclamation-triangle"></i> <span id="errorMessage"></span>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        let currentImages = [];
+
+        document.getElementById('crawlBtn').addEventListener('click', async function() {
+            const url = document.getElementById('threadUrl').value.trim();
+            
+            if (!url) {
+                showError('Please enter a valid URL');
+                return;
+            }
+
+            const btn = this;
+            const spinner = btn.querySelector('.loading-spinner');
+            
+            btn.disabled = true;
+            spinner.classList.add('show');
+            hideError();
+            document.getElementById('resultsSection').style.display = 'none';
+
+            try {
+                const response = await fetch('/VozCrawler/CrawlImages', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                    },
+                    body: JSON.stringify({ url: url })
+                });
+
+                if (!response.ok) {
+                    const errorText = await response.text();
+                    let errorMessage = 'Failed to crawl images';
+                    try {
+                        const error = JSON.parse(errorText);
+                        errorMessage = error.error || error.message || errorMessage;
+                    } catch {
+                        errorMessage = errorText || errorMessage;
+                    }
+                    throw new Error(errorMessage);
+                }
+
+                const data = await response.json();
+                displayResults(data);
+            } catch (error) {
+                showError(error.message);
+                console.error('Crawl error:', error);
+            } finally {
+                btn.disabled = false;
+                spinner.classList.remove('show');
+            }
+        });
+
+        document.getElementById('downloadBtn').addEventListener('click', async function() {
+            if (currentImages.length === 0) {
+                showError('No images to download');
+                return;
+            }
+
+            const btn = this;
+            const spinner = btn.querySelector('.loading-spinner');
+            
+            btn.disabled = true;
+            spinner.classList.add('show');
+            hideError();
+
+            try {
+                const response = await fetch('/VozCrawler/DownloadImages', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                    },
+                    body: JSON.stringify({ imageUrls: currentImages })
+                });
+
+                if (!response.ok) {
+                    throw new Error('Failed to download images');
+                }
+
+                const blob = await response.blob();
+                const downloadUrl = window.URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = downloadUrl;
+                a.download = `voz_images_${new Date().getTime()}.zip`;
+                document.body.appendChild(a);
+                a.click();
+                window.URL.revokeObjectURL(downloadUrl);
+                document.body.removeChild(a);
+            } catch (error) {
+                showError(error.message);
+                console.error('Download error:', error);
+            } finally {
+                btn.disabled = false;
+                spinner.classList.remove('show');
+            }
+        });
+
+        function displayResults(data) {
+            currentImages = data.images || [];
+            
+            document.getElementById('threadTitle').textContent = data.threadTitle || 'Results';
+            document.getElementById('imageCount').textContent = `${data.totalImages} images`;
+            document.getElementById('threadInfo').innerHTML = `
+                <i class="fas fa-link"></i> ${data.threadUrl}<br>
+                <i class="fas fa-file-alt"></i> Page ${data.currentPage}
+            `;
+
+            const imageGrid = document.getElementById('imageGrid');
+            imageGrid.innerHTML = '';
+
+            if (currentImages.length === 0) {
+                imageGrid.innerHTML = '<div class="alert alert-info">No images found on this page</div>';
+            } else {
+                currentImages.forEach((imageUrl, index) => {
+                    const imageItem = document.createElement('div');
+                    imageItem.className = 'image-item';
+                    imageItem.innerHTML = `
+                        <img src="${imageUrl}" alt="Image ${index + 1}" loading="lazy" onerror="this.src='data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%22200%22 height=%22200%22%3E%3Crect fill=%22%23ddd%22 width=%22200%22 height=%22200%22/%3E%3Ctext fill=%22%23999%22 x=%2250%25%22 y=%2250%25%22 text-anchor=%22middle%22 dy=%22.3em%22%3EError%3C/text%3E%3C/svg%3E'">
+                    `;
+                    imageGrid.appendChild(imageItem);
+                });
+            }
+
+            document.getElementById('resultsSection').style.display = 'block';
+        }
+
+        function showError(message) {
+            document.getElementById('errorMessage').textContent = message;
+            document.getElementById('errorSection').style.display = 'block';
+        }
+
+        function hideError() {
+            document.getElementById('errorSection').style.display = 'none';
+        }
+
+        // Allow Enter key to trigger crawl
+        document.getElementById('threadUrl').addEventListener('keypress', function(e) {
+            if (e.key === 'Enter') {
+                document.getElementById('crawlBtn').click();
+            }
+        });
+    </script>
+}

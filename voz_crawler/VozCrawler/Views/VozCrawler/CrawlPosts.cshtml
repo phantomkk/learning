@@ -1,0 +1,196 @@
+@{
+    ViewData["Title"] = "Crawl Posts";
+    Layout = "_Layout";
+}
+
+<div class="container-fluid">
+    <div class="row">
+        <div class="col-12">
+            <h2 class="mb-4">
+                <i class="fas fa-comments text-primary"></i> Crawl Posts from Voz
+            </h2>
+        </div>
+    </div>
+
+    <div class="row">
+        <div class="col-12">
+            <div class="card">
+                <div class="card-header">
+                    <i class="fas fa-link"></i> Enter Thread URL
+                </div>
+                <div class="card-body">
+                    <div class="mb-3">
+                        <label for="threadUrl" class="form-label">Voz Thread URL</label>
+                        <input type="text" 
+                               class="form-control form-control-lg" 
+                               id="threadUrl" 
+                               placeholder="https://voz.vn/t/thread-endpoint/page-1"
+                               value="https://voz.vn/t/no-sex-vitamin-gai-xinh-moi-ngay-cho-%C4%91oi-mat-sang-khoe-%C4%91ep.783806/page-547">
+                        <div class="form-text">
+                            Example: https://voz.vn/t/no-sex-vitamin-gai-xinh-moi-ngay-cho-?oi-mat-sang-khoe-?ep.783806/page-547
+                        </div>
+                    </div>
+                    <button type="button" class="btn btn-primary btn-lg" id="crawlBtn">
+                        <i class="fas fa-search"></i> Crawl Posts
+                        <span class="spinner-border spinner-border-sm loading-spinner ms-2" role="status"></span>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div id="resultsSection" style="display: none;">
+        <div class="row mt-4">
+            <div class="col-12">
+                <div class="card">
+                    <div class="card-header">
+                        <i class="fas fa-comments"></i> 
+                        <span id="threadTitle">Results</span>
+                        <span class="badge bg-primary ms-2" id="postCount">0 posts</span>
+                    </div>
+                    <div class="card-body">
+                        <div id="threadInfo" class="mb-3 text-muted small"></div>
+                        <div id="postsContainer"></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div id="errorSection" class="alert alert-danger mt-4" style="display: none;" role="alert">
+        <i class="fas fa-exclamation-triangle"></i> <span id="errorMessage"></span>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        document.getElementById('crawlBtn').addEventListener('click', async function() {
+            const url = document.getElementById('threadUrl').value.trim();
+            
+            if (!url) {
+                showError('Please enter a valid URL');
+                return;
+            }
+
+            const btn = this;
+            const spinner = btn.querySelector('.loading-spinner');
+            
+            btn.disabled = true;
+            spinner.classList.add('show');
+            hideError();
+            document.getElementById('resultsSection').style.display = 'none';
+
+            try {
+                const response = await fetch('/VozCrawler/CrawlPosts', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                    },
+                    body: JSON.stringify({ url: url })
+                });
+
+                if (!response.ok) {
+                    const errorText = await response.text();
+                    let errorMessage = 'Failed to crawl posts';
+                    try {
+                        const error = JSON.parse(errorText);
+                        errorMessage = error.error || error.message || errorMessage;
+                    } catch {
+                        errorMessage = errorText || errorMessage;
+                    }
+                    throw new Error(errorMessage);
+                }
+
+                const data = await response.json();
+                displayResults(data);
+            } catch (error) {
+                showError(error.message);
+                console.error('Crawl error:', error);
+            } finally {
+                btn.disabled = false;
+                spinner.classList.remove('show');
+            }
+        });
+
+        function displayResults(data) {
+            document.getElementById('threadTitle').textContent = data.threadTitle || 'Results';
+            document.getElementById('postCount').textContent = `${data.posts.length} posts`;
+            document.getElementById('threadInfo').innerHTML = `
+                <i class="fas fa-link"></i> ${data.threadUrl}<br>
+                <i class="fas fa-file-alt"></i> Page ${data.currentPage}
+            `;
+
+            const postsContainer = document.getElementById('postsContainer');
+            postsContainer.innerHTML = '';
+
+            if (!data.posts || data.posts.length === 0) {
+                postsContainer.innerHTML = '<div class="alert alert-info">No posts found on this page</div>';
+            } else {
+                data.posts.forEach(post => {
+                    const postCard = createPostCard(post);
+                    postsContainer.appendChild(postCard);
+                });
+            }
+
+            document.getElementById('resultsSection').style.display = 'block';
+        }
+
+        function createPostCard(post) {
+            const card = document.createElement('div');
+            card.className = 'post-card';
+            
+            const postDate = post.postTime ? new Date(post.postTime).toLocaleString() : 'Unknown';
+            
+            let imagesHtml = '';
+            if (post.imageUrls && post.imageUrls.length > 0) {
+                imagesHtml = '<div class="post-images">';
+                post.imageUrls.forEach((imageUrl, index) => {
+                    imagesHtml += `<img src="${imageUrl}" alt="Image ${index + 1}" loading="lazy" onerror="this.src='data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%22150%22 height=%22150%22%3E%3Crect fill=%22%23ddd%22 width=%22150%22 height=%22150%22/%3E%3Ctext fill=%22%23999%22 x=%2250%25%22 y=%2250%25%22 text-anchor=%22middle%22 dy=%22.3em%22%3EError%3C/text%3E%3C/svg%3E'">`;
+                });
+                imagesHtml += '</div>';
+            }
+
+            card.innerHTML = `
+                <div class="post-header">
+                    <img src="${post.avatarUrl || 'https://via.placeholder.com/48'}" 
+                         alt="${post.userName}" 
+                         class="post-avatar"
+                         onerror="this.src='https://via.placeholder.com/48'">
+                    <div class="post-user-info">
+                        <div class="post-username">
+                            <a href="${post.userProfileUrl}" target="_blank">${post.userName}</a>
+                        </div>
+                        <div class="post-time">
+                            <i class="far fa-clock"></i> ${postDate}
+                        </div>
+                    </div>
+                    <div>
+                        <span class="badge bg-secondary">#${post.postId}</span>
+                    </div>
+                </div>
+                <div class="post-content">
+                    ${post.content || '<em class="text-muted">No text content</em>'}
+                </div>
+                ${imagesHtml}
+            `;
+
+            return card;
+        }
+
+        function showError(message) {
+            document.getElementById('errorMessage').textContent = message;
+            document.getElementById('errorSection').style.display = 'block';
+        }
+
+        function hideError() {
+            document.getElementById('errorSection').style.display = 'none';
+        }
+
+        // Allow Enter key to trigger crawl
+        document.getElementById('threadUrl').addEventListener('keypress', function(e) {
+            if (e.key === 'Enter') {
+                document.getElementById('crawlBtn').click();
+            }
+        });
+    </script>
+}
