@@ -1,0 +1,6 @@
+@VozCrawler_HostAddress = http://localhost:5134
+
+GET {{VozCrawler_HostAddress}}/weatherforecast/
+Accept: application/json
+
+###
