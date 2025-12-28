@@ -1,0 +1,191 @@
+@{
+    ViewData["Title"] = "Test Image Download";
+    Layout = "_Layout";
+}
+
+<div class="container mt-5">
+    <div class="row">
+        <div class="col-12">
+            <h2 class="mb-4">
+                <i class="fas fa-flask text-primary"></i> Test Single Image Download
+            </h2>
+        </div>
+    </div>
+
+    <div class="row">
+        <div class="col-12">
+            <div class="card">
+                <div class="card-header">
+                    <i class="fas fa-link"></i> Test URL
+                </div>
+                <div class="card-body">
+                    <div class="mb-3">
+                        <label for="testUrl" class="form-label">Image URL</label>
+                        <input type="text" 
+                               class="form-control" 
+                               id="testUrl" 
+                               value="https://voz.vn/attachments/1766742048697-webp.3401688/">
+                    </div>
+                    <button type="button" class="btn btn-primary" id="testBtn">
+                        <i class="fas fa-download"></i> Test Download
+                        <span class="spinner-border spinner-border-sm loading-spinner ms-2" role="status" style="display: none;"></span>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div id="resultSection" class="mt-4" style="display: none;">
+        <div class="card">
+            <div class="card-header">
+                <i class="fas fa-info-circle"></i> Test Results
+            </div>
+            <div class="card-body">
+                <div id="resultContent"></div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<style>
+    .loading-spinner.show {
+        display: inline-block !important;
+    }
+
+    .result-success {
+        background-color: #d4edda;
+        border: 1px solid #c3e6cb;
+        color: #155724;
+        padding: 15px;
+        border-radius: 5px;
+    }
+
+    .result-error {
+        background-color: #f8d7da;
+        border: 1px solid #f5c6cb;
+        color: #721c24;
+        padding: 15px;
+        border-radius: 5px;
+    }
+
+    .result-info {
+        background-color: #d1ecf1;
+        border: 1px solid #bee5eb;
+        color: #0c5460;
+        padding: 15px;
+        border-radius: 5px;
+        margin-top: 10px;
+    }
+
+    pre {
+        background-color: #f8f9fa;
+        padding: 10px;
+        border-radius: 5px;
+        overflow-x: auto;
+    }
+</style>
+
+@section Scripts {
+    <script>
+        document.getElementById('testBtn').addEventListener('click', async function() {
+            const url = document.getElementById('testUrl').value.trim();
+            
+            if (!url) {
+                alert('Please enter a URL');
+                return;
+            }
+
+            const btn = this;
+            const spinner = btn.querySelector('.loading-spinner');
+            
+            btn.disabled = true;
+            spinner.classList.add('show');
+
+            try {
+                console.log('Testing URL:', url);
+                
+                const response = await fetch(`/VozCrawler/TestDownloadSingleImage?url=${encodeURIComponent(url)}`);
+                const data = await response.json();
+                
+                console.log('Response:', data);
+                
+                displayResult(data);
+            } catch (error) {
+                console.error('Error:', error);
+                displayResult({
+                    success: false,
+                    error: error.message
+                });
+            } finally {
+                btn.disabled = false;
+                spinner.classList.remove('show');
+            }
+        });
+
+        function displayResult(data) {
+            const resultSection = document.getElementById('resultSection');
+            const resultContent = document.getElementById('resultContent');
+            
+            let html = '';
+            
+            if (data.success) {
+                html = `
+                    <div class="result-success">
+                        <h5><i class="fas fa-check-circle"></i> Download Successful!</h5>
+                        <p><strong>Status Code:</strong> ${data.statusCode}</p>
+                        <p><strong>Content Type:</strong> ${data.contentType}</p>
+                        <p><strong>Size:</strong> ${formatBytes(data.size)}</p>
+                        <p><strong>Message:</strong> ${data.message}</p>
+                    </div>
+                `;
+                
+                if (data.headers && data.headers.length > 0) {
+                    html += `
+                        <div class="result-info">
+                            <h6>Response Headers:</h6>
+                            <pre>${JSON.stringify(data.headers, null, 2)}</pre>
+                        </div>
+                    `;
+                }
+            } else {
+                html = `
+                    <div class="result-error">
+                        <h5><i class="fas fa-times-circle"></i> Download Failed</h5>
+                        ${data.statusCode ? `<p><strong>Status Code:</strong> ${data.statusCode} ${data.reason || ''}</p>` : ''}
+                        ${data.error ? `<p><strong>Error:</strong> ${data.error}</p>` : ''}
+                        ${data.content ? `<p><strong>Response Content:</strong></p><pre>${data.content}</pre>` : ''}
+                        ${data.innerException ? `<p><strong>Inner Exception:</strong> ${data.innerException}</p>` : ''}
+                        ${data.stackTrace ? `<p><strong>Stack Trace:</strong></p><pre>${data.stackTrace}</pre>` : ''}
+                    </div>
+                `;
+                
+                if (data.headers && data.headers.length > 0) {
+                    html += `
+                        <div class="result-info">
+                            <h6>Response Headers:</h6>
+                            <pre>${JSON.stringify(data.headers, null, 2)}</pre>
+                        </div>
+                    `;
+                }
+            }
+            
+            resultContent.innerHTML = html;
+            resultSection.style.display = 'block';
+        }
+
+        function formatBytes(bytes) {
+            if (bytes === 0) return '0 Bytes';
+            const k = 1024;
+            const sizes = ['Bytes', 'KB', 'MB', 'GB'];
+            const i = Math.floor(Math.log(bytes) / Math.log(k));
+            return Math.round(bytes / Math.pow(k, i) * 100) / 100 + ' ' + sizes[i];
+        }
+
+        // Allow Enter key to trigger test
+        document.getElementById('testUrl').addEventListener('keypress', function(e) {
+            if (e.key === 'Enter') {
+                document.getElementById('testBtn').click();
+            }
+        });
+    </script>
+}

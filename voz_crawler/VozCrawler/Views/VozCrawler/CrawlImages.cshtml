@@ -128,9 +128,11 @@
 
             const btn = this;
             const spinner = btn.querySelector('.loading-spinner');
+            const originalText = btn.innerHTML;
             
             btn.disabled = true;
             spinner.classList.add('show');
+            btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Downloading...';
             hideError();
 
             try {
@@ -146,21 +148,40 @@
                     throw new Error('Failed to download images');
                 }
 
+                // Get the filename from Content-Disposition header or use default
+                const contentDisposition = response.headers.get('Content-Disposition');
+                let filename = `voz_images_${new Date().getTime()}.zip`;
+                if (contentDisposition) {
+                    const filenameMatch = contentDisposition.match(/filename[^;=\n]*=((['"]).*?\2|[^;\n]*)/);
+                    if (filenameMatch && filenameMatch[1]) {
+                        filename = filenameMatch[1].replace(/['"]/g, '');
+                    }
+                }
+
+                // Download the ZIP file
                 const blob = await response.blob();
                 const downloadUrl = window.URL.createObjectURL(blob);
                 const a = document.createElement('a');
                 a.href = downloadUrl;
-                a.download = `voz_images_${new Date().getTime()}.zip`;
+                a.download = filename;
                 document.body.appendChild(a);
                 a.click();
                 window.URL.revokeObjectURL(downloadUrl);
                 document.body.removeChild(a);
+
+                // Show success message
+                btn.innerHTML = '<i class="fas fa-check"></i> Downloaded!';
+                setTimeout(() => {
+                    btn.innerHTML = originalText;
+                    spinner.classList.remove('show');
+                }, 2000);
             } catch (error) {
                 showError(error.message);
                 console.error('Download error:', error);
+                btn.innerHTML = originalText;
+                spinner.classList.remove('show');
             } finally {
                 btn.disabled = false;
-                spinner.classList.remove('show');
             }
         });
 
